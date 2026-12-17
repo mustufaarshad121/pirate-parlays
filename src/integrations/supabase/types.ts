@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -19,19 +19,20 @@ export type Database = {
           key: string
           needs_client_confirmation: boolean
           note: string | null
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           needs_client_confirmation?: boolean
           note?: string | null
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           needs_client_confirmation?: boolean
           note?: string | null
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -48,6 +49,7 @@ export type Database = {
           user_id: string
           wager_amount: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           group_id?: string | null
@@ -97,6 +99,7 @@ export type Database = {
           id: string
           selection: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           entry_id: string
@@ -135,6 +138,7 @@ export type Database = {
           joined_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           id?: string
@@ -165,6 +169,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -203,6 +208,7 @@ export type Database = {
           slate_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -248,6 +254,7 @@ export type Database = {
           submitted_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           event_id: string
           group_id: string
@@ -289,6 +296,7 @@ export type Database = {
           id: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number
           created_at?: string
@@ -316,6 +324,7 @@ export type Database = {
           sort_order: number
           starts_at: string | null
         }
+        ComputedFields: never
         Insert: {
           away_team: string
           created_at?: string
@@ -357,6 +366,7 @@ export type Database = {
           starts_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -385,6 +395,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -406,7 +417,7 @@ export type Database = {
         Args: { _key: string; _val: number }
         Returns: boolean
       }
-      gen_group_code: { Args: never; Returns: string }
+      gen_group_code: { Args: Record<PropertyKey, never>; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -418,7 +429,7 @@ export type Database = {
         Args: { _group_id: string; _user_id: string }
         Returns: string
       }
-      lock_due_groups: { Args: never; Returns: number }
+      lock_due_groups: { Args: Record<PropertyKey, never>; Returns: number }
       quick_match: {
         Args: { _entry: number; _size: number; _slate_id: string }
         Returns: string
