@@ -91,8 +91,9 @@ const AppRoutes = () => {
           <Route path="/personalization" element={<PersonalizationPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/find" element={<FindGroupPage />} />
+          <Route path="/groups/entry/:id" element={<PicksPage />} />
           <Route path="/groups/:id" element={<GroupLobbyPage />} />
-          <Route path="/groups/:id/picks" element={<PicksPage />} />
+          <Route path="/groups/:id/picks" element={<Navigate to="/groups" replace />} />
           <Route path="/group-chat" element={<GroupChatPage />} />
           <Route path="/messages" element={<DMPage />} />
           <Route path="/captain-groups" element={<CaptainGroupsPage />} />

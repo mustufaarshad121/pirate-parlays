@@ -29,12 +29,6 @@ interface AuthContextType {
   refreshProfile: () => Promise<void>;
 }
 
-/** Walkthrough accounts kept available for client demonstrations. */
-export const WALKTHROUGH_ACCOUNTS = [
-  { label: 'Player', email: 'user1@pirateparlays.com', password: 'PirateParlays1!', username: 'user1' },
-  { label: 'Admin', email: 'admin@pirateparlays.com', password: 'PirateParlays1!', username: 'admin1' },
-];
-
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

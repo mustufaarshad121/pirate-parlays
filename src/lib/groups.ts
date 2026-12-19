@@ -83,6 +83,15 @@ const err = (e: unknown) => {
     INVALID_EVENT: 'One of your selections is not part of this game.',
     ENTRY_EXISTS: 'You already have an entry for this game.',
     NO_SELECTIONS: 'Make at least one selection before submitting.',
+    ADMIN_REQUIRED: 'Only Pirate Parlays admins can create games.',
+    GAME_NAME_REQUIRED: 'Enter a name for this game.',
+    INVALID_LEAGUE: 'Choose NFL, NBA, or EPL.',
+    INVALID_LOCK_TIME: 'Choose a future entry lock time.',
+    SCHEDULE_REQUIRED: 'Add at least one complete matchup.',
+    INVALID_MATCH: 'Complete every team name and matchup time.',
+    INVALID_MATCH_TIME: 'Enter a valid matchup time.',
+    MATCH_NOT_UPCOMING: 'Every matchup must be in the future.',
+    INVALID_PICKS: 'Review your selections and try again.',
 
   };
   const key = Object.keys(map).find(k => msg.includes(k));
@@ -133,6 +142,33 @@ export const useSlates = (onlyOpen = true) =>
       return (data ?? []) as Slate[];
     },
   });
+
+export const useCreateGroupingGame = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (value: {
+      name: string;
+      league: string;
+      lockAt: string;
+      events: { home_team: string; away_team: string; starts_at: string }[];
+    }) => {
+      const { data, error } = await supabase.rpc('create_grouping_game', {
+        _name: value.name,
+        _league: value.league,
+        _lock_at: value.lockAt,
+        _events: value.events,
+      });
+      if (error) throw err(error);
+      return data as string;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['admin-slates'] });
+      void qc.invalidateQueries({ queryKey: ['admin-slate-events'] });
+      void qc.invalidateQueries({ queryKey: ['slates'] });
+      void qc.invalidateQueries({ queryKey: ['open-schedules'] });
+    },
+  });
+};
 
 export const useSlate = (slateId?: string) =>
   useQuery({
@@ -192,6 +228,7 @@ export const useMyGroups = (userId?: string) =>
         supabase.from('group_members').select('group_id').in('group_id', ids),
       ]);
       if (gErr) throw err(gErr);
+      if (cErr) throw err(cErr);
       if (cErr) throw err(cErr);
       const countMap: Record<string, number> = {};
       (counts ?? []).forEach(c => { countMap[c.group_id] = (countMap[c.group_id] ?? 0) + 1; });
@@ -262,6 +299,8 @@ export interface EntryRow extends Entry {
   slate: Slate | null;
   group: Group | null;
   memberCount: number;
+  picks: Record<string, Selection>;
+  events: SlateEvent[];
 }
 
 export const useMyEntries = (userId?: string) =>
@@ -277,18 +316,39 @@ export const useMyEntries = (userId?: string) =>
       if (error) throw err(error);
       const rows = (data ?? []) as unknown as (Entry & { slates: Slate | null; groups: Group | null })[];
       const groupIds = rows.map(r => r.group_id).filter(Boolean) as string[];
-      let counts: Record<string, number> = {};
-      if (groupIds.length) {
-        const { data: m } = await supabase.from('group_members').select('group_id').in('group_id', groupIds);
-        counts = {};
-        (m ?? []).forEach(r => { counts[r.group_id] = (counts[r.group_id] ?? 0) + 1; });
-      }
-      return rows.map(({ slates, groups, ...rest }) => ({
-        ...(rest as Entry),
-        slate: slates ?? null,
-        group: groups ?? null,
-        memberCount: rest.group_id ? counts[rest.group_id] ?? 0 : 0,
-      }));
+      const entryIds = rows.map(r => r.id);
+      const slateIds = [...new Set(rows.map(r => r.slate_id))];
+      const [pickResult, eventResult, memberResult] = await Promise.all([
+        entryIds.length
+          ? supabase.from('entry_picks').select('entry_id, event_id, selection').in('entry_id', entryIds)
+          : Promise.resolve({ data: [], error: null }),
+        slateIds.length
+          ? supabase.from('slate_events').select('*').in('slate_id', slateIds).order('sort_order', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        groupIds.length
+          ? supabase.from('group_members').select('group_id').in('group_id', groupIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (pickResult.error) throw err(pickResult.error);
+      if (eventResult.error) throw err(eventResult.error);
+      if (memberResult.error) throw err(memberResult.error);
+
+      const counts: Record<string, number> = {};
+      (memberResult.data ?? []).forEach(m => { counts[m.group_id] = (counts[m.group_id] ?? 0) + 1; });
+      return rows.map(({ slates, groups, ...rest }) => {
+        const picks: Record<string, Selection> = {};
+        (pickResult.data ?? []).filter(p => p.entry_id === rest.id).forEach(p => {
+          picks[p.event_id] = p.selection as Selection;
+        });
+        return {
+          ...(rest as Entry),
+          slate: slates ?? null,
+          group: groups ?? null,
+          memberCount: rest.group_id ? counts[rest.group_id] ?? 0 : 0,
+          picks,
+          events: (eventResult.data ?? []).filter(e => e.slate_id === rest.slate_id) as SlateEvent[],
+        };
+      });
     },
   });
 
@@ -326,6 +386,7 @@ export const useSubmitEntry = () => {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['my-entries'] });
       void qc.invalidateQueries({ queryKey: ['my-groups'] });
+      void qc.invalidateQueries({ queryKey: ['group-members'] });
     },
   });
 };

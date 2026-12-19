@@ -417,6 +417,15 @@ export type Database = {
         Args: { _key: string; _val: number }
         Returns: boolean
       }
+      create_grouping_game: {
+        Args: {
+          _events: Json
+          _league: string
+          _lock_at: string
+          _name: string
+        }
+        Returns: string
+      }
       gen_group_code: { Args: Record<PropertyKey, never>; Returns: string }
       has_role: {
         Args: {

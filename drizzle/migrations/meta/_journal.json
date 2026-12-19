@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797693334480,
+      "tag": "0000_secure_grouping_entry_flow",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797693472150,
+      "tag": "0001_fix_group_match_locking",
+      "breakpoints": true
+    }
+  ]
+}

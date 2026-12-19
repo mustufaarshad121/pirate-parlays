@@ -16,6 +16,10 @@ interface Msg {
   username: string;
 }
 
+const messageTime = (iso: string) => new Date(iso).toLocaleString([], {
+  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
 const GroupChatPanel = ({ groupId }: { groupId: string }) => {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -23,7 +27,7 @@ const GroupChatPanel = ({ groupId }: { groupId: string }) => {
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  const { data: messages, isLoading } = useQuery({
+  const { data: messages, isLoading, isError } = useQuery({
     queryKey: ['group-messages', groupId],
     queryFn: async (): Promise<Msg[]> => {
       const { data, error } = await supabase
@@ -79,6 +83,8 @@ const GroupChatPanel = ({ groupId }: { groupId: string }) => {
         <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
           {isLoading ? (
             <p className="text-xs text-muted-foreground">Loading messages…</p>
+          ) : isError ? (
+            <p className="text-xs text-muted-foreground">Messages could not be loaded for this group.</p>
           ) : (messages?.length ?? 0) === 0 ? (
             <p className="text-xs text-muted-foreground text-center py-4">
               No messages yet — say ahoy to your group.
@@ -89,7 +95,9 @@ const GroupChatPanel = ({ groupId }: { groupId: string }) => {
               return (
                 <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[80%] rounded-lg px-3 py-2 ${mine ? 'bg-primary/15' : 'bg-secondary/50'}`}>
-                    {!mine && <p className="text-[10px] text-muted-foreground mb-0.5">{m.username}</p>}
+                    <p className="mb-0.5 text-[10px] text-muted-foreground">
+                      {mine ? 'You' : m.username} · {messageTime(m.created_at)}
+                    </p>
                     <p className="text-sm break-words">{m.body}</p>
                   </div>
                 </div>

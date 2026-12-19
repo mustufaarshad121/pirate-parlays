@@ -1,295 +1,425 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Anchor, Info, Plus, Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/lib/auth';
-import { STATUS_LABEL, applyDueLocks, useGroupMembers, useGroupsConfig, type Group, type Slate } from '@/lib/groups';
-import { Anchor, Info, Lock, Plus, Trash2, Users } from 'lucide-react';
+import {
+  applyDueLocks,
+  useCreateGroupingGame,
+  useGroupMembers,
+  useGroupsConfig,
+  type Group,
+  type Selection,
+  type Slate,
+  type SlateEvent,
+} from '@/lib/groups';
 
-const LEAGUES = ['NFL', 'NBA', 'EPL'];
-
+const SPORTS = ['NFL', 'NBA', 'EPL'];
 interface DraftMatch { homeTeam: string; awayTeam: string; startsAt: string }
+interface AdminEntry {
+  id: string;
+  slate_id: string;
+  user_id: string;
+  wager_amount: number;
+  group_size: number;
+  status: string;
+  submitted_at: string;
+  group_id: string | null;
+  entry_picks: { event_id: string; selection: string }[];
+}
 const emptyMatch: DraftMatch = { homeTeam: '', awayTeam: '', startsAt: '' };
+const dateLabel = (iso?: string | null) => iso
+  ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : 'Time not set';
 
-const GroupOversight = ({ groupId }: { groupId: string }) => {
-  const { data: members, isLoading } = useGroupMembers(groupId);
-  const { data: messages } = useQuery({
-    queryKey: ['admin-group-messages', groupId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('group_messages')
-        .select('id, user_id, body, created_at')
-        .eq('group_id', groupId)
-        .order('created_at', { ascending: true })
-        .limit(50);
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+const GroupOversight = ({
+  groupId,
+  messages,
+  entries,
+  events,
+  profileName,
+}: {
+  groupId: string;
+  messages: { id: string; user_id: string; body: string; created_at: string }[];
+  entries: AdminEntry[];
+  events: SlateEvent[];
+  profileName: (userId: string) => string;
+}) => {
+  const { data: groupMembers, isLoading } = useGroupMembers(groupId);
+  const groupEntries = entries.filter(entry => entry.group_id === groupId);
 
   return (
-    <div className="px-3 pb-3 pt-1 space-y-3 border-t border-border/50">
+    <div className="space-y-3 border-t border-border/50 px-3 pb-3 pt-2">
       <div>
-        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Bettors</p>
-        {isLoading ? (
-          <Skeleton className="h-10 w-full" />
-        ) : (members?.length ?? 0) === 0 ? (
-          <p className="text-xs text-muted-foreground">No bettors yet.</p>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Group members</p>
+        {isLoading ? <Skeleton className="h-9 w-full" /> : (groupMembers?.length ?? 0) === 0 ? (
+          <p className="text-xs text-muted-foreground">No members assigned.</p>
         ) : (
           <ul className="space-y-1">
-            {members!.map(m => (
-              <li key={m.user_id} className="flex items-center justify-between text-xs">
-                <span>{m.display_name ?? m.username}</span>
-                <span className="text-muted-foreground">{m.picksSubmitted > 0 ? 'Slip submitted' : 'No slip yet'}</span>
+            {groupMembers!.map(member => (
+              <li key={member.user_id} className="flex justify-between gap-2 text-xs">
+                <span>{member.display_name ?? member.username}</span>
+                <span className="text-muted-foreground">{member.picksSubmitted > 0 ? 'Slip submitted' : 'No slip found'}</span>
               </li>
             ))}
           </ul>
         )}
       </div>
+
       <div>
-        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Group chat (read only)</p>
-        {(messages?.length ?? 0) === 0 ? (
-          <p className="text-xs text-muted-foreground">No messages yet.</p>
-        ) : (
-          <ul className="space-y-1 max-h-40 overflow-y-auto">
-            {messages!.map(msg => {
-              const author = members?.find(m => m.user_id === msg.user_id);
-              return (
-                <li key={msg.id} className="text-xs text-muted-foreground">
-                  <span className="text-foreground font-medium">{author?.display_name ?? author?.username ?? 'Pirate'}:</span>{' '}
-                  {msg.body}
-                </li>
-              );
-            })}
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Personal entries</p>
+        {groupEntries.length === 0 ? <p className="text-xs text-muted-foreground">No entries found.</p> : (
+          <div className="space-y-2">
+            {groupEntries.map(entry => (
+              <div key={entry.id} className="rounded bg-background/50 p-2 text-xs">
+                <p className="font-medium">{profileName(entry.user_id)} · ${Number(entry.wager_amount)} · max {entry.group_size}</p>
+                <p className="text-muted-foreground">Submitted {dateLabel(entry.submitted_at)}</p>
+                <div className="mt-1 space-y-0.5">
+                  {entry.entry_picks.map(pick => {
+                    const event = events.find(item => item.id === pick.event_id);
+                    if (!event) return null;
+                    const selection = pick.selection as Selection;
+                    return <p key={pick.event_id} className="text-muted-foreground">{event.home_team} vs {event.away_team} · Winner pick: {selection === 'home' ? event.home_team : event.away_team}</p>;
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Group chat · view only</p>
+        {messages.length === 0 ? <p className="text-xs text-muted-foreground">No messages yet.</p> : (
+          <ul className="max-h-40 space-y-1 overflow-y-auto">
+            {messages.map(message => (
+              <li key={message.id} className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{profileName(message.user_id)} · {dateLabel(message.created_at)}:</span>{' '}
+                {message.body}
+              </li>
+            ))}
           </ul>
         )}
       </div>
-      <p className="text-[10px] text-muted-foreground">
-        View only. Admin cannot change membership, placement, or payouts.
-      </p>
+      <p className="text-[10px] text-muted-foreground">Admin can review records but cannot assign players, change placement, or edit personal slips.</p>
     </div>
   );
 };
 
 const AdminGrouping = () => {
   const { toast } = useToast();
-  const { user } = useAuth();
   const qc = useQueryClient();
   const { data: config } = useGroupsConfig();
-
   const [name, setName] = useState('');
   const [league, setLeague] = useState('NFL');
-  const [startsAt, setStartsAt] = useState('');
   const [lockAt, setLockAt] = useState('');
   const [draft, setDraft] = useState<DraftMatch[]>([{ ...emptyMatch }]);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const createGame = useCreateGroupingGame();
 
-  const { data: slates, isLoading } = useQuery({
+  useEffect(() => {
+    void applyDueLocks().then(() => {
+      void qc.invalidateQueries({ queryKey: ['admin-slates'] });
+      void qc.invalidateQueries({ queryKey: ['admin-groups'] });
+      void qc.invalidateQueries({ queryKey: ['admin-entries'] });
+    }).catch(() => undefined);
+  }, [qc]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-grouping-updates')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, () => {
+        void qc.invalidateQueries({ queryKey: ['admin-entries'] });
+        void qc.invalidateQueries({ queryKey: ['admin-groups'] });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, () => {
+        void qc.invalidateQueries({ queryKey: ['admin-groups'] });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, () => {
+        void qc.invalidateQueries({ queryKey: ['admin-groups'] });
+        void qc.invalidateQueries({ queryKey: ['admin-entries'] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [qc]);
+
+  const { data: slates, isLoading, isError } = useQuery({
     queryKey: ['admin-slates'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('slates').select('*').order('starts_at', { ascending: false });
+      const { data, error } = await supabase.from('slates').select('*').order('created_at', { ascending: false });
       if (error) throw error;
       return (data ?? []) as Slate[];
     },
   });
-
-  const { data: groups } = useQuery({
+  const { data: schedule = [] } = useQuery({
+    queryKey: ['admin-slate-events'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('slate_events').select('*').order('sort_order', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as SlateEvent[];
+    },
+  });
+  const { data: groups = [] } = useQuery({
     queryKey: ['admin-groups'],
     queryFn: async () => {
-      const [{ data: g, error }, { data: m }] = await Promise.all([
+      const [{ data: groupRows, error }, { data: memberRows, error: memberError }] = await Promise.all([
         supabase.from('groups').select('*').order('created_at', { ascending: false }),
         supabase.from('group_members').select('group_id'),
       ]);
       if (error) throw error;
+      if (memberError) throw memberError;
       const counts: Record<string, number> = {};
-      (m ?? []).forEach(r => { counts[r.group_id] = (counts[r.group_id] ?? 0) + 1; });
-      return (g ?? []).map(row => ({ ...(row as Group), memberCount: counts[row.id] ?? 0 }));
+      (memberRows ?? []).forEach(row => { counts[row.group_id] = (counts[row.group_id] ?? 0) + 1; });
+      return (groupRows ?? []).map(row => ({ ...(row as Group), memberCount: counts[row.id] ?? 0 }));
+    },
+  });
+  const { data: entries = [] } = useQuery({
+    queryKey: ['admin-entries'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('entries')
+        .select('id, slate_id, user_id, wager_amount, group_size, status, submitted_at, group_id, entry_picks(event_id, selection)')
+        .order('submitted_at', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as unknown as AdminEntry[];
+    },
+  });
+  const { data: profiles = [] } = useQuery({
+    queryKey: ['admin-entry-profiles', [...new Set(entries.map(entry => entry.user_id))].sort().join(',')],
+    enabled: entries.length > 0,
+    queryFn: async () => {
+      const ids = [...new Set(entries.map(entry => entry.user_id))];
+      const { data, error } = await supabase.from('profiles').select('id, username, display_name').in('id', ids);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const { data: chatMessages = [] } = useQuery({
+    queryKey: ['admin-group-messages', openGroup],
+    enabled: !!openGroup,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('group_messages')
+        .select('id, user_id, body, created_at')
+        .eq('group_id', openGroup!)
+        .order('created_at', { ascending: true })
+        .limit(100);
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
-  const createSlate = useMutation({
+  useEffect(() => {
+    if (!openGroup) return;
+    void qc.invalidateQueries({ queryKey: ['admin-group-messages', openGroup] });
+  }, [openGroup, qc]);
+
+  const create = useMutation({
     mutationFn: async () => {
-      const schedule = draft.filter(m => m.homeTeam.trim() && m.awayTeam.trim());
-      if (!name.trim()) throw new Error('Give the game a name.');
-      if (!startsAt || !lockAt) throw new Error('Set both the start time and the lock time.');
-      if (schedule.length === 0) throw new Error('Add at least one matchup.');
-      const { data, error } = await supabase
-        .from('slates')
-        .insert({
-          name: name.trim(),
-          league,
-          starts_at: new Date(startsAt).toISOString(),
-          lock_at: new Date(lockAt).toISOString(),
-          created_by: user?.id ?? null,
-        })
-        .select('id')
-        .single();
-      if (error) throw error;
-      const { error: evErr } = await supabase.from('slate_events').insert(
-        schedule.map((m, i) => ({
-          slate_id: data.id,
-          home_team: m.homeTeam.trim(),
-          away_team: m.awayTeam.trim(),
-          starts_at: m.startsAt ? new Date(m.startsAt).toISOString() : null,
-          sort_order: i,
-        })),
-      );
-      if (evErr) throw evErr;
+      if (!name.trim()) throw new Error('Enter a name for the game.');
+      if (!lockAt || !Number.isFinite(new Date(lockAt).getTime())) throw new Error('Choose a future entry lock time.');
+      if (draft.length === 0 || draft.some(match => {
+        const starts = new Date(match.startsAt).getTime();
+        return !match.homeTeam.trim() || !match.awayTeam.trim() || !match.startsAt || !Number.isFinite(starts);
+      })) {
+        throw new Error('Complete the home team, away team, and start time for every matchup.');
+      }
+      const matches = draft.map(match => ({
+        home_team: match.homeTeam.trim(),
+        away_team: match.awayTeam.trim(),
+        starts_at: new Date(match.startsAt).toISOString(),
+      }));
+      return createGame.mutateAsync({
+        name: name.trim(),
+        league,
+        lockAt: new Date(lockAt).toISOString(),
+        events: matches,
+      });
     },
     onSuccess: () => {
-      toast({ title: 'Game created', description: `${name} is open for entries.` });
-      setName(''); setStartsAt(''); setLockAt(''); setDraft([{ ...emptyMatch }]);
+      toast({ title: 'Game created and open', description: `${name.trim()} is available for user entries.` });
+      setName('');
+      setLockAt('');
+      setDraft([{ ...emptyMatch }]);
       void qc.invalidateQueries({ queryKey: ['admin-slates'] });
+      void qc.invalidateQueries({ queryKey: ['admin-slate-events'] });
       void qc.invalidateQueries({ queryKey: ['slates'] });
     },
-    onError: (e: unknown) => toast({
+    onError: (error: unknown) => toast({
       title: 'Could not create game',
-      description: e instanceof Error ? e.message : 'Please try again.',
+      description: error instanceof Error ? error.message : 'Please try again.',
       variant: 'destructive',
     }),
   });
 
-  const runLocks = useMutation({
-    mutationFn: applyDueLocks,
-    onSuccess: () => {
-      toast({ title: 'Lock check applied', description: 'Minimum-player rule applied to every group past its lock time.' });
-      void qc.invalidateQueries({ queryKey: ['admin-groups'] });
-      void qc.invalidateQueries({ queryKey: ['admin-slates'] });
-    },
-  });
-
   const updateMatch = (idx: number, patch: Partial<DraftMatch>) =>
-    setDraft(prev => prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)));
+    setDraft(current => current.map((match, index) => index === idx ? { ...match, ...patch } : match));
+  const profileName = (userId: string) => {
+    const profile = profiles.find(row => row.id === userId);
+    return profile?.display_name || profile?.username || `Bettor ${userId.slice(0, 8)}`;
+  };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+    <div className="mx-auto max-w-5xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display font-bold text-xl flex items-center gap-2"><Anchor size={20} /> Groups Management</h1>
-          <p className="text-sm text-muted-foreground">Pirate Parlays creates the games. Grouping stays random and system-controlled.</p>
+          <h1 className="flex items-center gap-2 font-display text-xl font-bold"><Anchor size={20} /> Groups Management</h1>
+          <p className="text-sm text-muted-foreground">Pirate Parlays creates each game; entries are matched by the system.</p>
         </div>
-        <Button variant="outline" disabled={runLocks.isPending} onClick={() => runLocks.mutate()}>
-          <Lock size={14} className="mr-1" /> Run lock check
-        </Button>
       </div>
 
       <Card className="border-warning/30 bg-warning/5">
-        <CardContent className="p-4 flex items-start gap-2">
-          <Info size={16} className="text-warning shrink-0 mt-0.5" />
+        <CardContent className="flex items-start gap-2 p-4">
+          <Info size={16} className="mt-0.5 shrink-0 text-warning" />
           <p className="text-xs text-muted-foreground">
-            Admin creates games and runs the lock check. Admin cannot assign players to groups, change membership, or set
-            payouts. Entry amounts ({config?.entryAmounts.join(', ') || '—'}), group sizes ({config?.groupSizes.join(', ') || '—'})
-            and the minimum-player rule ({config?.minimumPlayers ?? '—'}) come from configuration; payout, scoring and tie
-            rules remain unconfirmed.
+            Games open automatically when created. Entries use configured wagers ({config?.entryAmounts.join(', ') || '—'}),
+            group maximums ({config?.groupSizes.join(', ') || '—'}), and the minimum of {config?.minimumPlayers ?? '—'} real bettors.
+            Scoring and payout rules remain pending confirmation.
           </p>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Create Game</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Create and open a Grouping Game</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid md:grid-cols-2 gap-3">
+          <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label className="text-xs text-muted-foreground">Game name</label>
-              <Input value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Game name" />
+              <Input value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder="Game name" />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground">League</label>
-              <div className="flex gap-2 mt-1">
-                {LEAGUES.map(l => (
+              <label className="text-xs text-muted-foreground">Sport</label>
+              <div className="mt-1 flex gap-2">
+                {SPORTS.map(sport => (
                   <button
-                    key={l}
-                    onClick={() => setLeague(l)}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                      league === l ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'
-                    }`}
-                  >
-                    {l}
-                  </button>
+                    type="button"
+                    key={sport}
+                    onClick={() => setLeague(sport)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${league === sport ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}
+                  >{sport}</button>
                 ))}
               </div>
             </div>
             <div>
-              <label className="text-xs text-muted-foreground">First game starts</label>
-              <Input type="datetime-local" value={startsAt} onChange={e => setStartsAt(e.target.value)} />
-            </div>
-            <div>
               <label className="text-xs text-muted-foreground">Entries lock at</label>
-              <Input type="datetime-local" value={lockAt} onChange={e => setLockAt(e.target.value)} />
+              <Input type="datetime-local" value={lockAt} onChange={event => setLockAt(event.target.value)} />
             </div>
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Schedule</p>
-            {draft.map((m, idx) => (
-              <div key={idx} className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-center">
-                <Input placeholder="Home team" value={m.homeTeam} onChange={e => updateMatch(idx, { homeTeam: e.target.value })} />
-                <Input placeholder="Away team" value={m.awayTeam} onChange={e => updateMatch(idx, { awayTeam: e.target.value })} />
-                <Input type="datetime-local" value={m.startsAt} onChange={e => updateMatch(idx, { startsAt: e.target.value })} />
-                <Button variant="ghost" size="icon" disabled={draft.length === 1} onClick={() => setDraft(prev => prev.filter((_, i) => i !== idx))}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Upcoming schedule</p>
+            {draft.map((match, index) => (
+              <div key={index} className="grid grid-cols-1 items-center gap-2 md:grid-cols-[1fr_1fr_1fr_auto]">
+                <Input aria-label={`Match ${index + 1} home team`} placeholder="Home team" value={match.homeTeam} onChange={event => updateMatch(index, { homeTeam: event.target.value })} />
+                <Input aria-label={`Match ${index + 1} away team`} placeholder="Away team" value={match.awayTeam} onChange={event => updateMatch(index, { awayTeam: event.target.value })} />
+                <Input aria-label={`Match ${index + 1} start time`} type="datetime-local" value={match.startsAt} onChange={event => updateMatch(index, { startsAt: event.target.value })} />
+                <Button type="button" variant="ghost" size="icon" disabled={draft.length === 1} aria-label={`Remove matchup ${index + 1}`} onClick={() => setDraft(current => current.filter((_, i) => i !== index))}>
                   <Trash2 size={16} />
                 </Button>
               </div>
             ))}
-            <Button variant="outline" size="sm" onClick={() => setDraft(prev => [...prev, { ...emptyMatch }])}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setDraft(current => [...current, { ...emptyMatch }])}>
               <Plus size={14} className="mr-1" /> Add matchup
             </Button>
           </div>
 
-          <Button className="w-full" disabled={createSlate.isPending} onClick={() => createSlate.mutate()}>
-            Create Game
+          <Button className="w-full" disabled={create.isPending || createGame.isPending} onClick={() => create.mutate()}>
+            {create.isPending || createGame.isPending ? 'Saving game…' : 'Create & open game'}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-sm">Games & Groups</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          {isLoading ? (
-            [0, 1].map(i => <Skeleton key={i} className="h-20 w-full" />)
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Grouping Games, Entries & Groups</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          {isLoading ? [0, 1].map(i => <Skeleton key={i} className="h-24 w-full" />) : isError ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">We couldn't load the Grouping Games.</p>
           ) : (slates?.length ?? 0) === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">No games created yet.</p>
-          ) : (
-            slates!.map(s => {
-              const slateGroups = (groups ?? []).filter(g => g.slate_id === s.id);
-              return (
-                <div key={s.id} className="bg-secondary/30 rounded-lg p-3">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                      <p className="text-sm font-semibold">{s.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {s.league} • locks {new Date(s.lock_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="text-[10px] capitalize">{s.status}</Badge>
+            <p className="py-4 text-center text-sm text-muted-foreground">No Grouping Games have been created.</p>
+          ) : slates!.map(slate => {
+            const gameGroups = groups.filter(group => group.slate_id === slate.id);
+            const gameEntries = entries.filter(entry => entry.slate_id === slate.id);
+            const matches = schedule.filter(event => event.slate_id === slate.id);
+            const open = slate.status === 'open' && new Date(slate.lock_at).getTime() > Date.now();
+            return (
+              <div key={slate.id} className="space-y-2 rounded-lg bg-secondary/30 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">{slate.name}</p>
+                    <p className="text-xs text-muted-foreground">{slate.league} · Entries lock {dateLabel(slate.lock_at)}</p>
                   </div>
-                  {slateGroups.length > 0 && (
-                    <div className="mt-2 space-y-1">
-                      {slateGroups.map(g => (
-                        <div key={g.id} className="bg-background/40 rounded">
-                          <button
-                            onClick={() => setOpenGroup(prev => (prev === g.id ? null : g.id))}
-                            className="w-full flex items-center justify-between text-xs px-2 py-1.5"
-                          >
-                            <span className="flex items-center gap-1 text-muted-foreground">
-                              <Users size={12} /> {g.name ?? g.code} • ${Number(g.entry_amount)} • {g.memberCount} / {g.group_size}
-                            </span>
-                            <Badge variant="outline" className="text-[10px]">{STATUS_LABEL[g.status]}</Badge>
-                          </button>
-                          {openGroup === g.id && <GroupOversight groupId={g.id} />}
+                  <Badge variant="outline" className={`text-[10px] ${open ? 'border-emerald-500/40 text-emerald-400' : 'border-border text-muted-foreground'}`}>
+                    {open ? 'Open for entries' : 'Closed for entries'}
+                  </Badge>
+                </div>
+
+                <div className="space-y-1">
+                  {matches.map(match => (
+                    <div key={match.id} className="flex justify-between gap-2 rounded bg-background/40 px-2 py-1.5 text-xs">
+                      <span>{match.away_team} @ {match.home_team}</span><span className="text-muted-foreground">{dateLabel(match.starts_at)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded border border-border/50 p-2">
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Submitted entries ({gameEntries.length})</p>
+                  {gameEntries.length === 0 ? <p className="text-xs text-muted-foreground">No user entries yet.</p> : (
+                    <div className="space-y-1">
+                      {gameEntries.map(entry => (
+                        <div key={entry.id} className="rounded bg-background/40 p-2 text-xs">
+                          <p className="font-medium">{profileName(entry.user_id)} · ${Number(entry.wager_amount)} · max {entry.group_size} · {entry.status === 'waiting' ? 'Waiting for matching players' : entry.status}</p>
+                          <p className="text-muted-foreground">Submitted {dateLabel(entry.submitted_at)}</p>
+                          {entry.entry_picks.map(pick => {
+                            const event = matches.find(item => item.id === pick.event_id);
+                            if (!event) return null;
+                            const selection = pick.selection as Selection;
+                            return <p key={pick.event_id} className="text-muted-foreground">{event.home_team} vs {event.away_team} · Winner pick: {selection === 'home' ? event.home_team : event.away_team}</p>;
+                          })}
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-              );
-            })
-          )}
+
+                <div>
+                  {gameGroups.length === 0 ? <p className="text-xs text-muted-foreground">No groups formed for this game.</p> : (
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Formed groups</p>
+                      {gameGroups.map(group => (
+                        <div key={group.id} className="rounded bg-background/40">
+                          <button
+                            type="button"
+                            aria-expanded={openGroup === group.id}
+                            onClick={() => setOpenGroup(current => current === group.id ? null : group.id)}
+                            className="flex w-full items-center justify-between px-2 py-2 text-left text-xs"
+                          >
+                            <span className="flex items-center gap-1 text-muted-foreground">
+                              <Users size={12} /> {group.name ?? group.code} · ${Number(group.entry_amount)} · {group.memberCount}/{group.group_size}
+                            </span>
+                            <Badge variant="outline" className="text-[10px]">{group.status}</Badge>
+                          </button>
+                          {openGroup === group.id && (
+                            <GroupOversight
+                              groupId={group.id}
+                              messages={chatMessages}
+                              entries={gameEntries}
+                              events={matches}
+                              profileName={profileName}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </CardContent>
       </Card>
     </div>

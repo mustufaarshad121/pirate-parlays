@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAuth, WALKTHROUGH_ACCOUNTS } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,19 +60,6 @@ const Login = () => {
     if (result.error) setError('Google sign-in failed. Please try again or use email.');
   };
 
-  const useWalkthrough = async (idx: number) => {
-    const acct = WALKTHROUGH_ACCOUNTS[idx];
-    setError('');
-    setBusy(true);
-    let res = await signIn(acct.email, acct.password);
-    if (!res.ok) {
-      const created = await signUp(acct.email, acct.password, acct.username);
-      if (created.ok) res = await signIn(acct.email, acct.password);
-    }
-    setBusy(false);
-    if (!res.ok) setError(res.error ?? 'Could not open that account.');
-  };
-
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-10">
       <motion.div
@@ -83,7 +70,6 @@ const Login = () => {
       >
         <img src={pirateLogo} alt="Pirate Parlays" className="w-24 h-24 rounded-2xl mb-4 object-cover" />
         <h1 className="text-3xl font-display font-bold text-gradient">Pirate Parlays</h1>
-        <p className="text-muted-foreground text-sm mt-1">MVP Preview • No Real Money</p>
       </motion.div>
 
       <motion.div
@@ -189,19 +175,6 @@ const Login = () => {
           </form>
         </div>
 
-        <div className="mt-6 bg-card border border-border rounded-xl p-5">
-          <p className="text-sm font-semibold mb-3">Walkthrough accounts</p>
-          <div className="grid grid-cols-2 gap-2">
-            {WALKTHROUGH_ACCOUNTS.map((a, i) => (
-              <Button key={a.email} variant="outline" disabled={busy} onClick={() => useWalkthrough(i)}>
-                {a.label}
-              </Button>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground mt-3">
-            These open real accounts on the live backend, so anything you do is saved just like a normal player's.
-          </p>
-        </div>
       </motion.div>
     </div>
   );

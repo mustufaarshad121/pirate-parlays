@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth';
 import {
   applyDueLocks,
   useMyEntries,
+  useGroupMembers,
   useSlates,
   STATUS_LABEL,
   type EntryRow,
@@ -32,7 +33,7 @@ const fmt = (iso?: string | null) =>
 const GroupsPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { data: slates, isLoading: slatesLoading, refetch: refetchSlates } = useSlates();
+  const { data: slates, isLoading: slatesLoading, isError: slatesError, refetch: refetchSlates } = useSlates();
   const { data: entries, isLoading, isError, refetch } = useMyEntries(user?.id);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ const GroupsPage = () => {
   }, [refetch, refetchSlates]);
 
   const slateIds = (slates ?? []).map(s => s.id);
-  const { data: schedule } = useQuery({
+  const { data: schedule, isLoading: scheduleLoading, isError: scheduleError } = useQuery({
     enabled: slateIds.length > 0,
     queryKey: ['open-schedules', slateIds.join(',')],
     queryFn: async () => {
@@ -79,6 +80,11 @@ const GroupsPage = () => {
         <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold px-1">Grouping Games</p>
         {slatesLoading ? (
           <div className="space-y-2">{[0, 1].map(i => <Skeleton key={i} className="h-32 w-full" />)}</div>
+        ) : slatesError ? (
+          <Card><CardContent className="space-y-2 p-6 text-center">
+            <p className="text-sm text-muted-foreground">We couldn't load the Grouping Games.</p>
+            <Button size="sm" variant="outline" onClick={() => refetchSlates()}>Try again</Button>
+          </CardContent></Card>
         ) : openGames.length === 0 ? (
           <Card><CardContent className="p-6 text-center space-y-1">
             <p className="font-display font-semibold">No Grouping Games Available</p>
@@ -110,8 +116,12 @@ const GroupsPage = () => {
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1">
                       <CalendarDays size={11} /> Schedule
                     </p>
-                    {matches.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Schedule loading…</p>
+                    {scheduleLoading ? (
+                      <p className="text-xs text-muted-foreground">Loading schedule…</p>
+                    ) : scheduleError ? (
+                      <p className="text-xs text-muted-foreground">Schedule couldn't be loaded.</p>
+                    ) : matches.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">No matchups are available.</p>
                     ) : (
                       matches.map(m => (
                         <div key={m.id} className="flex items-center justify-between text-xs bg-secondary/30 rounded px-2 py-1.5">
@@ -151,7 +161,7 @@ const GroupsPage = () => {
             You have no entries yet.
           </CardContent></Card>
         ) : (
-          active.map(e => <EntryCard key={e.id} entry={e} onOpen={() => navigate(`/groups/${e.group_id}`)} onChat={() => navigate('/group-chat')} />)
+          active.map(e => <EntryCard key={e.id} entry={e} onOpen={() => navigate(`/groups/${e.group_id}`)} onChat={() => navigate(`/group-chat?group=${e.group_id}`)} />)
         )}
       </section>
 
@@ -166,6 +176,8 @@ const GroupsPage = () => {
 };
 
 const EntryCard = ({ entry, onOpen, onChat }: { entry: EntryRow; onOpen: () => void; onChat: () => void }) => {
+  const { user } = useAuth();
+  const { data: members } = useGroupMembers(entry.group_id ?? undefined);
   const grouped = entry.status === 'grouped' && !!entry.group;
   return (
     <Card className={grouped ? 'cursor-pointer hover:border-primary/40 transition-colors' : ''} onClick={grouped ? onOpen : undefined}>
@@ -192,24 +204,45 @@ const EntryCard = ({ entry, onOpen, onChat }: { entry: EntryRow; onOpen: () => v
         </div>
 
         {grouped ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <Users size={12} /> {entry.memberCount} / {entry.group_size} bettors
-            </span>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={ev => { ev.stopPropagation(); onChat(); }}>
-                <MessageSquare size={12} className="mr-1" /> Group Chat
-              </Button>
-              <ChevronRight size={16} className="text-muted-foreground" />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <Users size={12} /> {entry.memberCount} / {entry.group_size} bettors
+              </span>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" onClick={ev => { ev.stopPropagation(); onChat(); }}>
+                  <MessageSquare size={12} className="mr-1" /> Group Chat
+                </Button>
+                <ChevronRight size={16} className="text-muted-foreground" />
+              </div>
             </div>
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Group members</p>
+            <p className="text-xs text-muted-foreground">
+              {(members ?? []).map(member => member.user_id === user?.id ? 'You' : (member.display_name ?? member.username)).join(' · ') || 'Loading members…'}
+            </p>
           </div>
         ) : entry.status === 'void' ? (
-          <p className="text-xs text-muted-foreground">
-            Fewer than the required bettors matched before the game locked. You may complete another slip when a game is
-            open. Handling of the original entry amount is pending client confirmation.
-          </p>
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Fewer than the required bettors matched before the game locked. No refund or transfer is assumed for this entry.
+            </p>
+            <Button size="sm" variant="outline" onClick={event => { event.stopPropagation(); onOpen(); }}>
+              Fill out another slip
+            </Button>
+          </div>
         ) : (
           <p className="text-xs text-muted-foreground">Waiting for matching players</p>
+        )}
+
+        {Object.keys(entry.picks).length > 0 && (
+          <div className="space-y-1 border-t border-border/60 pt-2">
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Your personal slip</p>
+            {entry.events.filter(event => entry.picks[event.id]).map(event => (
+              <p key={event.id} className="text-xs text-muted-foreground">
+                {event.home_team} vs {event.away_team} · Winner pick: {entry.picks[event.id] === 'home' ? event.home_team : event.away_team}
+              </p>
+            ))}
+          </div>
         )}
       </CardContent>
     </Card>
