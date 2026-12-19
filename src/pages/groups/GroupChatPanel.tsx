@@ -39,7 +39,7 @@ const GroupChatPanel = ({ groupId }: { groupId: string }) => {
       if (error) throw error;
       const ids = [...new Set((data ?? []).map(m => m.user_id))];
       const { data: profiles } = ids.length
-        ? await supabase.from('profiles').select('id, username, display_name').in('id', ids)
+        ? await supabase.from('group_visible_profiles').select('id, username, display_name').in('id', ids)
         : { data: [] as { id: string; username: string; display_name: string | null }[] };
       return (data ?? []).map(m => {
         const p = profiles?.find(x => x.id === m.user_id);

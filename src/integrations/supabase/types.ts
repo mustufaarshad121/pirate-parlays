@@ -410,7 +410,15 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      group_visible_profiles: {
+        Row: {
+          display_name: string | null
+          id: string | null
+          username: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       app_config_has_number: {
@@ -425,6 +433,10 @@ export type Database = {
           _name: string
         }
         Returns: string
+      }
+      current_user_group_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
       }
       gen_group_code: { Args: Record<PropertyKey, never>; Returns: string }
       has_role: {

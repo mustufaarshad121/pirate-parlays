@@ -194,7 +194,7 @@ const AdminGrouping = () => {
     enabled: entries.length > 0,
     queryFn: async () => {
       const ids = [...new Set(entries.map(entry => entry.user_id))];
-      const { data, error } = await supabase.from('profiles').select('id, username, display_name').in('id', ids);
+      const { data, error } = await supabase.from('group_visible_profiles').select('id, username, display_name').in('id', ids);
       if (error) throw error;
       return data ?? [];
     },

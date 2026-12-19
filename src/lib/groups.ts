@@ -113,7 +113,10 @@ export const useGroupsConfig = () =>
   useQuery({
     queryKey: ['groups-config'],
     queryFn: async (): Promise<GroupsConfig> => {
-      const { data, error } = await supabase.from('app_config').select('*');
+      const { data, error } = await supabase
+        .from('app_config')
+        .select('key, value, needs_client_confirmation')
+        .in('key', ['entry_amounts', 'group_sizes', 'minimum_players', 'allow_pick_edit_before_lock']);
       if (error) throw err(error);
       const row = (k: string) => data?.find(d => d.key === k);
       const val = <T,>(k: string, fallback: T): T => (row(k)?.value ?? fallback) as T;
@@ -122,8 +125,8 @@ export const useGroupsConfig = () =>
         groupSizes: val<number[]>('group_sizes', []),
         minimumPlayers: val<number | null>('minimum_players', null),
         minimumPlayersNeedsConfirmation: !!row('minimum_players')?.needs_client_confirmation,
-        payoutRulesDefined: val<unknown>('payout_rules', null) !== null,
-        scoringRulesDefined: val<unknown>('scoring_rules', null) !== null,
+        payoutRulesDefined: false,
+        scoringRulesDefined: false,
         allowPickEdit: val<boolean>('allow_pick_edit_before_lock', true),
       };
     },
@@ -264,7 +267,7 @@ export const useGroupMembers = (groupId?: string) =>
       const ids = (members ?? []).map(m => m.user_id);
       if (ids.length === 0) return [];
       const [{ data: profiles }, { data: entryRows }] = await Promise.all([
-        supabase.from('profiles').select('id, username, display_name').in('id', ids),
+        supabase.from('group_visible_profiles').select('id, username, display_name').in('id', ids),
         supabase.from('entries').select('user_id').eq('group_id', groupId!),
       ]);
       const submitted = new Set((entryRows ?? []).map(e => e.user_id));
