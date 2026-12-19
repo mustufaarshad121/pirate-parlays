@@ -49,8 +49,8 @@ describe('Grouping Game personal entry', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Voyagers' }));
     expect(screen.getByText('Winner pick: Voyagers')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '$5', exact: true }));
-    fireEvent.click(screen.getByRole('button', { name: '10', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^\$5$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^10$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Review my entry' }));
 
     expect(screen.getByText('1 personal winner pick')).toBeInTheDocument();

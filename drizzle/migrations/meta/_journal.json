@@ -15,6 +15,13 @@
       "when": 1797693472150,
       "tag": "0001_fix_group_match_locking",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797694270236,
+      "tag": "0002_disable_legacy_group_slips",
+      "breakpoints": true
     }
   ]
 }

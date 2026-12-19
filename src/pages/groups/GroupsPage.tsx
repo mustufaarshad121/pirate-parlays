@@ -102,10 +102,10 @@ const GroupsPage = () => {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-display font-semibold truncate">{s.name}</p>
-                      <p className="text-xs text-muted-foreground flex items-center gap-1">
+                      <div className="text-xs text-muted-foreground flex items-center gap-1">
                         <Badge variant="outline" className="text-[10px]">{s.league}</Badge>
                         <span className="flex items-center gap-1"><Clock size={11} /> Entries close {fmt(s.lock_at)}</span>
-                      </p>
+                      </div>
                     </div>
                     <Badge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-400 border-emerald-500/40">
                       Open for entries

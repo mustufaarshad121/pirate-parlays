@@ -290,7 +290,7 @@ const AdminGrouping = () => {
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label className="text-xs text-muted-foreground">Game name</label>
-              <Input value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder="Game name" />
+              <Input aria-label="Game name" value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder="Game name" />
             </div>
             <div>
               <label className="text-xs text-muted-foreground">Sport</label>
@@ -307,7 +307,7 @@ const AdminGrouping = () => {
             </div>
             <div>
               <label className="text-xs text-muted-foreground">Entries lock at</label>
-              <Input type="datetime-local" value={lockAt} onChange={event => setLockAt(event.target.value)} />
+              <Input aria-label="Entries lock at" type="datetime-local" value={lockAt} onChange={event => setLockAt(event.target.value)} />
             </div>
           </div>
 
